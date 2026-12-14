@@ -1,0 +1,9 @@
+# 核心依赖
+# PyTorch 的 CUDA 版本需要根据服务器 CUDA 驱动选择，
+# 建议用官方安装命令而不是 pip install torch：
+#   pip install torch --index-url https://download.pytorch.org/whl/cu121
+torch>=2.0
+numpy>=1.24
+
+# 可选：仅用于 test_model.py 的注意力热力图可视化
+matplotlib>=3.7

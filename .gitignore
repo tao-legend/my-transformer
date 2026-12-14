@@ -1,0 +1,30 @@
+# Python 虚拟环境（不要提交）
+.venv/
+venv/
+env/
+
+# 训练产物
+out/
+out_*/
+data/
+*.pt
+*.pth
+
+# 语料与可视化输出
+*.txt.tmp
+attention_heatmap.png
+*.png
+
+# 日志
+*.log
+train_log.txt
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 编辑器
+.vscode/
+.idea/
+.screenshots/
