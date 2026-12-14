@@ -13,7 +13,6 @@ data/
 # 语料与可视化输出
 *.txt.tmp
 attention_heatmap.png
-*.png
 
 # 日志
 *.log
@@ -23,6 +22,9 @@ train_log.txt
 __pycache__/
 *.py[cod]
 *.egg-info/
+
+# Jupyter
+.ipynb_checkpoints/
 
 # 编辑器
 .vscode/

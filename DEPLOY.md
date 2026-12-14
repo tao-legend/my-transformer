@@ -53,13 +53,47 @@ pip install --upgrade pip
 
 ### 3. 安装 PyTorch（关键：选对 CUDA 版本）
 
-先看 `nvidia-smi` 里的 CUDA 版本号，然后对照：
+**RTX 3090 是 Ampere 架构（sm_86），CUDA 12.x / 13.x 全部官方 wheel 都包含它的编译产物，
+所以选版本时唯一需要看的是「驱动版本」，而不是显卡型号。**
 
-| 驱动显示的 CUDA 版本 | 安装命令 |
-|---|---|
-| 11.8 ~ 12.4 | `pip install torch --index-url https://download.pytorch.org/whl/cu121` |
-| 12.4 ~ 12.8 | `pip install torch --index-url https://download.pytorch.org/whl/cu124` |
-| 驱动更新（CUDA 12.8+） | `pip install torch --index-url https://download.pytorch.org/whl/cu128` |
+先在服务器上跑这两条命令：
+
+```bash
+nvidia-smi --query-gpu=name,driver_version --format=csv   # 驱动版本号
+nvidia-smi | head -n 3                                    # 右上角 CUDA Version
+python3 --version                                          # Python 版本
+```
+
+**决定权在驱动版本**（nvidia-smi 右上角那个 `CUDA Version` 是驱动支持的最高 CUDA 版本）：
+
+| 驱动显示的 CUDA Version | 说明 | 装哪个 |
+|---|---|---|
+| ≥ 12.8（驱动 ≥ 570） | 驱动很新 | `cu128` |
+| 12.4 ~ 12.7（驱动 550~569） | 较新 | `cu126` |
+| 11.8 ~ 12.3（驱动 ≥ 525） | 中等 | `cu126`（CUDA 12 有 minor version compatibility，向上兼容） |
+| < 11.8（驱动 < 525） | 很旧，需先升级驱动 | `cu118`（只到 torch 2.7.1） |
+
+**本项目推荐直接用 `cu126`**：
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cu126
+```
+
+理由：
+- `cu126` 的 wheel 覆盖 torch 2.6 ~ 2.14.1，版本选择余地最大；
+- CUDA 12.x 的 minor version compatibility 机制保证：驱动只要 ≥ 525.60.13，
+  用 cu126 编译的程序就能跑，**不需要为了 PyTorch 去升级显卡驱动**；
+- 3090 是 sm_86，CUDA 12.6 原生支持，不需要 Blackwell（12.8+）才有的特性。
+
+几个容易踩的坑：
+
+- **不要用 conda 装官方 PyTorch**。官方 conda channel 在 2.5 之后已停止发布
+  （`conda install pytorch` 装到的会是社区包或旧版）。用 pip 装。
+- **注意 Python 版本**。torch 2.9+ 要求 Python ≥ 3.10；torch 2.15 起要求 Python ≥ 3.11
+  （3.10 已于 2026-10 EOL）。如果服务器是 Python 3.9，装不了新版，
+  只能退到 `torch==2.6.0`（cu126 索引里有）。
+- **不需要单独装 CUDA Toolkit**。PyTorch wheel 自带 CUDA 运行时和 cuDNN，
+  装个几十 MB 的 toolkit 纯属浪费磁盘。
 
 装完验证：
 
@@ -68,6 +102,14 @@ python -c "import torch; print(torch.__version__); print(torch.cuda.is_available
 ```
 
 必须看到 `True` 和 `NVIDIA GeForce RTX 3090`。
+
+再确认一下编译目标里确实包含 3090 的 sm_86（打印出 `sm_86` 才算真正支持）：
+
+```bash
+python -c "import torch; print(torch.cuda.get_arch_list())"
+```
+
+输出里应包含 `'sm_86'`。
 
 ### 4. 安装其余依赖
 
