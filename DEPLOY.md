@@ -73,27 +73,55 @@ python3 --version                                          # Python 版本
 | 11.8 ~ 12.3（驱动 ≥ 525） | 中等 | `cu126`（CUDA 12 有 minor version compatibility，向上兼容） |
 | < 11.8（驱动 < 525） | 很旧，需先升级驱动 | `cu118`（只到 torch 2.7.1） |
 
-**本项目推荐直接用 `cu126`**：
+### 本项目的确定方案（已按实际服务器信息核对）
 
-```bash
-pip install torch --index-url https://download.pytorch.org/whl/cu126
+已确认的服务器环境：
+
+```
+Driver Version: 570.133.07      CUDA Version: 12.8
+GPU: NVIDIA GeForce RTX 3090    显存: 24576 MiB
+Python 3.12.16
 ```
 
-理由：
-- `cu126` 的 wheel 覆盖 torch 2.6 ~ 2.14.1，版本选择余地最大；
-- CUDA 12.x 的 minor version compatibility 机制保证：驱动只要 ≥ 525.60.13，
-  用 cu126 编译的程序就能跑，**不需要为了 PyTorch 去升级显卡驱动**；
-- 3090 是 sm_86，CUDA 12.6 原生支持，不需要 Blackwell（12.8+）才有的特性。
+**结论：装 `cu128`，并锁定 torch 版本。**
+
+```bash
+pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+```
+
+理由（每一条都经过核对）：
+
+- **驱动 570.133.07 原生支持 CUDA 12.8**，`cu128` wheel 是精确匹配，无需任何兼容层。
+- **`cu128` 索引里 cp312 + linux x86_64 的最高版本就是 2.11.0**
+  （可选：2.7.0 / 2.7.1 / 2.8.0 / 2.9.0 / 2.9.1 / 2.10.0 / 2.11.0）。
+  2.12+ 只有 cu126/cu130 等其他索引的版本，且 cu128 官方源已停止更新。
+- **sm_86 在 12.8 构建里确实存在**。PyTorch 官方构建脚本里：
+  `TORCH_CUDA_ARCH_LIST="7.5;8.0;8.6;9.0;10.0"`，CUDA 12.8 分支再追加 `;12.0`（Blackwell）。
+  注释明确写着 `8.6 (x86_64 RTX 3090/A6000 only)` —— 3090 名字直接写在注释里。
+- **Python 3.12.16 完全匹配** cp312 wheel。
+
+备选方案（如果你想用更新版本的 torch）：
+
+```bash
+# cu126 索引最高到 2.14.1，驱动 570 满足 CUDA 12 的 minor version compatibility
+pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126
+```
+
+注意 **torch 2.15 起官方不再提供 cu126 wheel**（默认转 CUDA 13.2），
+而 CUDA 13.x 要求驱动 ≥ 580，你的 570 驱动**装不了**。所以 cu126 的天花板是 2.14.1。
 
 几个容易踩的坑：
 
 - **不要用 conda 装官方 PyTorch**。官方 conda channel 在 2.5 之后已停止发布
   （`conda install pytorch` 装到的会是社区包或旧版）。用 pip 装。
-- **注意 Python 版本**。torch 2.9+ 要求 Python ≥ 3.10；torch 2.15 起要求 Python ≥ 3.11
-  （3.10 已于 2026-10 EOL）。如果服务器是 Python 3.9，装不了新版，
-  只能退到 `torch==2.6.0`（cu126 索引里有）。
+- **不要用 `pip install torch` 不带 index-url**。PyPI 上的默认 wheel 从 2.15 起
+  是 CUDA 13.2 构建，会因为驱动只有 570 而直接报
+  `CUDA error: no kernel image is available for execution on the device`。
+  **必须显式指定 `--index-url .../whl/cu128`**。
 - **不需要单独装 CUDA Toolkit**。PyTorch wheel 自带 CUDA 运行时和 cuDNN，
-  装个几十 MB 的 toolkit 纯属浪费磁盘。
+  装 toolkit 是白占磁盘。
+- **你的显卡已经有 8.7 GB 显存被占用**（`8783MiB / 24576MiB`，可能是别的进程）。
+  训练前先 `nvidia-smi` 确认一下，避免 OOM。
 
 装完验证：
 
@@ -116,6 +144,39 @@ python -c "import torch; print(torch.cuda.get_arch_list())"
 ```bash
 pip install numpy matplotlib
 ```
+
+### 完整命令（复制粘贴即可）
+
+在你的服务器上（`~/projects/3MTI`）：
+
+```bash
+# 1. 创建虚拟环境
+python3 -m venv venv
+source venv/bin/activate
+pip install --upgrade pip
+
+# 2. 安装 PyTorch（必须带 --index-url，否则会装到 CUDA 13.2 版本导致驱动不兼容）
+pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+
+# 3. 其余依赖
+pip install numpy matplotlib
+
+# 4. 验证
+python -c "import torch; print(torch.__version__); print('CUDA可用:', torch.cuda.is_available()); print(torch.cuda.get_device_name(0)); print('架构:', torch.cuda.get_arch_list())"
+```
+
+预期输出：
+
+```
+2.11.0+cu128
+CUDA可用: True
+NVIDIA GeForce RTX 3090
+架构: ['sm_75', 'sm_80', 'sm_86', 'sm_90', 'sm_100', 'sm_120']
+```
+
+> 显存提示：`nvidia-smi` 显示已有 8783MiB 被占用（24576MiB 总量）。
+> 训练前确认一下是哪个进程：
+> `nvidia-smi --query-compute-apps=pid,used_memory --format=csv`
 
 ---
 
