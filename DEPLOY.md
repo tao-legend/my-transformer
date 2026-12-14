@@ -37,17 +37,20 @@ Python: Select Interpreter），之后直接点运行按钮就会自动用 venv�
 
 ```bash
 nvidia-smi                    # 看驱动版本和 GPU 状态
-python3 --version             # 建议 3.9+
+python3 --version             # 看 Python 版本
 ```
 
 `nvidia-smi` 输出的 `CUDA Version` 是**驱动支持的最高 CUDA 版本**，
 不是已安装的 CUDA Toolkit 版本。PyTorch 自带 CUDA 运行时，只要驱动版本够新即可。
 
+> **Python 版本要求**：torch 2.9+ 要求 Python ≥ 3.10；torch 2.15 起要求 Python ≥ 3.11
+> （3.10 已于 2026-10 EOL）。本项目服务器是 Python 3.12.16，无任何兼容问题。
+
 ### 2. 创建虚拟环境
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate        # Windows 用 venv\Scripts\activate
+python3 -m venv .venv
+source .venv/bin/activate        # Windows 用 .venv\Scripts\activate
 pip install --upgrade pip
 ```
 
@@ -78,8 +81,9 @@ python3 --version                                          # Python 版本
 已确认的服务器环境：
 
 ```
-Driver Version: 570.133.07      CUDA Version: 12.8
-GPU: NVIDIA GeForce RTX 3090    显存: 24576 MiB
+主机: liuyue@liuyue-X299-UD4-Pro     工作目录: ~/projects/3MTI
+Driver Version: 570.133.07            CUDA Version: 12.8
+GPU: NVIDIA GeForce RTX 3090          显存: 24576 MiB
 Python 3.12.16
 ```
 
@@ -100,26 +104,43 @@ pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
   注释明确写着 `8.6 (x86_64 RTX 3090/A6000 only)` —— 3090 名字直接写在注释里。
 - **Python 3.12.16 完全匹配** cp312 wheel。
 
-备选方案（如果你想用更新版本的 torch）：
+#### 各 CUDA 索引可用版本速查（Python 3.12 + linux x86_64）
+
+实测 PyTorch 官方 wheel 索引的结果，可按需选：
+
+| 索引 | 可用的 torch 版本 | 最高版本 | 你的驱动能用吗 |
+|---|---|---|---|
+| `cu118` | 2.7.0, 2.7.1 | 2.7.1 | 能（老版本备选） |
+| `cu126` | 2.6.0, 2.7.0, 2.7.1, 2.8.0, 2.9.0, 2.9.1, 2.10.0, 2.11.0, 2.12.0, 2.12.1, 2.13.0, 2.14.0, 2.14.1 | 2.14.1 | 能（CUDA 12 minor version compatibility） |
+| `cu128` | 2.7.0, 2.7.1, 2.8.0, 2.9.0, 2.9.1, 2.10.0, 2.11.0 | **2.11.0** | 能（精确匹配，**推荐**） |
+| `cu130` | 2.9.0, 2.9.1, 2.10.0, 2.11.0, 2.12.0, 2.12.1, 2.13.0, 2.14.0, 2.14.1 | 2.14.1 | **不能**，CUDA 13.x 要求驱动 ≥ 580 |
+| `cu132` | 2.12.0 ~ 2.15.0 | 2.15.0 | **不能**，同上 |
+| `cu134` | 2.15.0 | 2.15.0 | **不能**，同上 |
+
+**为什么 cu128 是最优解**：它既与驱动精确匹配，又包含 3090 的 sm_86 内核。
+想用更新的 torch 可以选 `cu126` + `torch==2.14.1`（同样是 CUDA 12，驱动 570 满足
+minor version compatibility，能正常跑）：
 
 ```bash
-# cu126 索引最高到 2.14.1，驱动 570 满足 CUDA 12 的 minor version compatibility
 pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126
 ```
 
 注意 **torch 2.15 起官方不再提供 cu126 wheel**（默认转 CUDA 13.2），
 而 CUDA 13.x 要求驱动 ≥ 580，你的 570 驱动**装不了**。所以 cu126 的天花板是 2.14.1。
 
-几个容易踩的坑：
+#### 容易踩的坑
 
-- **不要用 conda 装官方 PyTorch**。官方 conda channel 在 2.5 之后已停止发布
-  （`conda install pytorch` 装到的会是社区包或旧版）。用 pip 装。
 - **不要用 `pip install torch` 不带 index-url**。PyPI 上的默认 wheel 从 2.15 起
   是 CUDA 13.2 构建，会因为驱动只有 570 而直接报
   `CUDA error: no kernel image is available for execution on the device`。
   **必须显式指定 `--index-url .../whl/cu128`**。
+  这个报错很有迷惑性——看着像显卡不支持，实际是驱动版本对不上。
+- **不要用 conda 装官方 PyTorch**。官方 conda channel 在 2.5 之后已停止发布
+  （`conda install pytorch` 装到的会是社区包或旧版）。用 pip 装。
 - **不需要单独装 CUDA Toolkit**。PyTorch wheel 自带 CUDA 运行时和 cuDNN，
   装 toolkit 是白占磁盘。
+- **不要用 `pip install -r requirements.txt` 来装 torch**。该文件里的 `torch>=2.0`
+  会从 PyPI 拉默认 wheel（CUDA 13.2），必须先按上面的命令单独装好 torch。
 - **你的显卡已经有 8.7 GB 显存被占用**（`8783MiB / 24576MiB`，可能是别的进程）。
   训练前先 `nvidia-smi` 确认一下，避免 OOM。
 
@@ -151,8 +172,8 @@ pip install numpy matplotlib
 
 ```bash
 # 1. 创建虚拟环境
-python3 -m venv venv
-source venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 pip install --upgrade pip
 
 # 2. 安装 PyTorch（必须带 --index-url，否则会装到 CUDA 13.2 版本导致驱动不兼容）
@@ -207,12 +228,15 @@ cd my-transformer
 
 ### 方式 B：scp（简单直接）
 
-在**本地 Windows** 的 PowerShell 里执行：
+在**本地 Windows** 的 PowerShell 里执行（把 `liuyue@服务器IP` 换成你的实际地址）：
 
 ```powershell
-scp d:\dev\learncode\my-transformer\*.py user@服务器IP:~/my-transformer/
-scp d:\dev\learncode\my-transformer\requirements.txt user@服务器IP:~/my-transformer/
+scp d:\dev\learncode\my-transformer\*.py            liuyue@服务器IP:~/projects/3MTI/
+scp d:\dev\learncode\my-transformer\requirements.txt liuyue@服务器IP:~/projects/3MTI/
 ```
+
+> 不用传 `.venv/`、`data/`、`out/` —— 虚拟环境在服务器上重建，
+> 语料会自动下载，训练产物是本地产物。
 
 ### 方式 C：远程 VS Code / JupyterLab 直接上传
 
@@ -281,12 +305,25 @@ cat out/train_log.txt
 ## 四、常见问题
 
 **`torch.cuda.is_available()` 返回 False**
-- PyTorch 装成了 CPU 版。执行 `pip uninstall torch -y` 后按上面表格重装 CUDA 版。
+- PyTorch 装成了 CPU 版。执行 `pip uninstall torch -y` 后按上面的命令重装 CUDA 版。
 - 检查是不是装在了错误的虚拟环境里：`which python`、`pip -V`。
+- 检查版本号里有没有 `+cu128` 后缀：`python -c "import torch; print(torch.__version__)"`。
+  如果打印的是 `2.15.0`（没有 `+cu` 后缀），说明装的是 PyPI 默认 wheel，
+  需要重新用 `--index-url .../whl/cu128` 安装。
+
+**`CUDA error: no kernel image is available for execution on the device`**
+- **几乎都是驱动版本对不上**，不是显卡坏了。
+- 本项目服务器驱动 570 只支持到 CUDA 12.8。如果你装的是 torch 2.15+（CUDA 13.2 构建），
+  就会报这个错。解法：`pip uninstall torch -y` 后重装
+  `pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128`。
+- 也可能是显卡架构不在编译列表里。检查 `python -c "import torch; print(torch.cuda.get_arch_list())"`
+  是否包含 `'sm_86'`（3090 的架构）。
 
 **CUDA out of memory**
 - 减小 `--batch_size`（显存不够时它最有效）。
 - 减小 `--block_size`（注意力矩阵是 O(T²) 显存）。
+- 你这张卡已有 8.7 GB 被别的进程占用，先
+  `nvidia-smi --query-compute-apps=pid,used_memory --format=csv` 查清楚。
 - 加 `--device cpu` 强制用 CPU 验证流程。
 
 **下载语料失败**
@@ -297,6 +334,11 @@ cat out/train_log.txt
 **生成的内容是一堆乱码**
 - 训练步数太少。字符级模型至少要几千步才能学到英文的词形规律。
 - 看 `out/train_log.txt` 里 val loss 是否还在下降；val loss 应该在 1.5 左右才算学到了英文结构。
+
+**`pip install` 报 `No matching distribution found`**
+- Python 版本太老。torch 2.9+ 需要 Python ≥ 3.10，torch 2.15 起需要 ≥ 3.11。
+- 也可能是 index-url 写错了，或者指定了不存在的 torch 版本号。
+  对照上面「各 CUDA 索引可用版本速查」表里的版本号。
 
 **想用自己训好的模型继续训练（断点续训）**
 已内置支持，加 `--resume` 即可（会恢复模型权重、优化器状态和已完成步数，

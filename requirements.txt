@@ -1,7 +1,20 @@
 # 核心依赖
-# PyTorch 的 CUDA 版本需要根据服务器 CUDA 驱动选择，
-# 建议用官方安装命令而不是 pip install torch：
-#   pip install torch --index-url https://download.pytorch.org/whl/cu121
+#
+# ⚠️ 不要直接 `pip install -r requirements.txt` 来装 torch！
+# 下面这行会从 PyPI 拉取默认 wheel，而 PyPI 默认 wheel 自 torch 2.15 起
+# 是 CUDA 13.2 构建，要求显卡驱动 >= 580。本项目服务器的驱动是 570，
+# 会直接报 "CUDA error: no kernel image is available for execution on the device"。
+#
+# 请单独用下面这条命令安装 torch（CUDA 12.8，与驱动 570 精确匹配）：
+#   pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+#
+# 装完 torch 之后，再执行：
+#   pip install -r requirements.txt
+#
+# 本地 Windows（CPU 版，仅用于验证流程）：
+#   pip install torch numpy matplotlib --index-url https://download.pytorch.org/whl/cpu
+#
+# 其他 CUDA 索引可选版本详见 DEPLOY.md 的「各 CUDA 索引可用版本速查」表。
 torch>=2.0
 numpy>=1.24
 
